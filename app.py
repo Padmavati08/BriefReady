@@ -1,12 +1,23 @@
 
+import os
 import streamlit as st
+
+# -----------------------------------------
+# 1. API CONFIGURATION
+# -----------------------------------------
+
+try:
+    if "ADAPTION_API_KEY" in st.secrets:
+        os.environ["ADAPTION_API_KEY"] = st.secrets["ADAPTION_API_KEY"]
+except Exception:
+    pass
 
 from analyzer import analyze_request
 from brief_generator import generate_project_outputs
 
 
 # -----------------------------------------
-# 1. PAGE CONFIGURATION
+# 2. PAGE CONFIGURATION
 # -----------------------------------------
 
 st.set_page_config(
@@ -28,7 +39,7 @@ st.write(
 
 
 # -----------------------------------------
-# 2. SESSION STATE
+# 3. SESSION STATE
 # -----------------------------------------
 
 if "analysis" not in st.session_state:
@@ -42,18 +53,18 @@ if "generated_outputs" not in st.session_state:
 
 
 def clear_checklist_state():
+    keys_to_delete = [
+        key for key in st.session_state.keys()
+        if key.startswith("checklist_done_")
+        or key.startswith("checklist_edit_")
+    ]
 
-    for key in list(st.session_state.keys()):
-
-        if key.startswith("checklist_done_"):
-            del st.session_state[key]
-
-        elif key.startswith("checklist_edit_"):
-            del st.session_state[key]
+    for key in keys_to_delete:
+        del st.session_state[key]
 
 
 # -----------------------------------------
-# 3. CLIENT REQUEST INPUT
+# 4. CLIENT REQUEST INPUT
 # -----------------------------------------
 
 st.divider()
@@ -67,19 +78,16 @@ request = st.text_area(
 
 
 # -----------------------------------------
-# 4. ANALYSE REQUEST
+# 5. ANALYSE REQUEST
 # -----------------------------------------
 
 if st.button("Analyse Project Request", type="primary"):
 
     if not request.strip():
-
         st.warning("Please paste a project request first.")
 
     else:
-
         try:
-
             with st.spinner("Analysing your project request..."):
 
                 result = analyze_request(request)
@@ -96,12 +104,11 @@ if st.button("Analyse Project Request", type="primary"):
             st.success("Analysis completed!")
 
         except Exception as error:
-
             st.error(f"Analysis failed: {error}")
 
 
 # -----------------------------------------
-# 5. DISPLAY REQUIREMENT ANALYSIS
+# 6. DISPLAY REQUIREMENT ANALYSIS
 # -----------------------------------------
 
 analysis = st.session_state.analysis
@@ -109,42 +116,43 @@ analysis = st.session_state.analysis
 if analysis:
 
     if request != st.session_state.analyzed_request:
-
         st.warning(
             "Your request has changed. Analyse it again "
             "before generating project documents."
         )
 
     st.divider()
-
     st.header("Requirement Analysis")
 
     col1, col2, col3 = st.columns(3)
 
-    col1.metric("Confirmed", len(analysis.get("confirmed", [])))
-    col2.metric("Unclear", len(analysis.get("unclear", [])))
-    col3.metric("Missing", len(analysis.get("missing", [])))
+    col1.metric(
+        "Confirmed",
+        len(analysis.get("confirmed", []))
+    )
 
-    with st.expander(
-        "✅ Confirmed Requirements",
-        expanded=True
-    ):
+    col2.metric(
+        "Unclear",
+        len(analysis.get("unclear", []))
+    )
+
+    col3.metric(
+        "Missing",
+        len(analysis.get("missing", []))
+    )
+
+    with st.expander("✅ Confirmed Requirements", expanded=True):
 
         for item in analysis.get("confirmed", []):
-
             st.write("• " + item["text"])
 
             st.caption(
                 "Source: " + str(item.get("evidence", ""))
             )
 
-    with st.expander(
-        "⚠️ Unclear Requirements",
-        expanded=True
-    ):
+    with st.expander("⚠️ Unclear Requirements", expanded=True):
 
         for item in analysis.get("unclear", []):
-
             st.write("• " + item["text"])
 
             vague_terms = item.get("vague_terms", [])
@@ -158,26 +166,21 @@ if analysis:
                 "Source: " + str(item.get("evidence", ""))
             )
 
-    with st.expander(
-        "❓ Missing Information",
-        expanded=True
-    ):
+    with st.expander("❓ Missing Information", expanded=True):
 
         for item in analysis.get("missing", []):
-
             st.write("• " + item["detail"])
 
     rejected = analysis.get("rejected", [])
 
     if rejected:
-
         with st.expander("🚫 Rejected or Unverified AI Claims"):
-
             for item in rejected:
                 st.write(item)
 
+
     # -----------------------------------------
-    # 6. GENERATE PROJECT DOCUMENTS
+    # 7. GENERATE PROJECT DOCUMENTS
     # -----------------------------------------
 
     st.divider()
@@ -192,7 +195,6 @@ if analysis:
         ):
 
             try:
-
                 with st.spinner("Generating project documents..."):
 
                     outputs = generate_project_outputs(
@@ -209,14 +211,13 @@ if analysis:
                 st.success("Project documents generated!")
 
             except Exception as error:
-
                 st.error(
                     f"Document generation failed: {error}"
                 )
 
 
 # -----------------------------------------
-# 7. DISPLAY GENERATED DOCUMENTS
+# 8. DISPLAY GENERATED DOCUMENTS
 # -----------------------------------------
 
 outputs = st.session_state.generated_outputs
@@ -224,7 +225,6 @@ outputs = st.session_state.generated_outputs
 if outputs:
 
     st.divider()
-
     st.header("📝 Editable Project Brief")
 
     st.write(
@@ -244,12 +244,12 @@ if outputs:
         mime="text/plain"
     )
 
+
     # -----------------------------------------
-    # 8. INTERACTIVE DELIVERABLES CHECKLIST
+    # 9. INTERACTIVE DELIVERABLES CHECKLIST
     # -----------------------------------------
 
     st.divider()
-
     st.header("📋 Interactive Deliverables Checklist")
 
     st.write(
@@ -261,7 +261,19 @@ if outputs:
 
     if checklist:
 
+        # Calculate progress from the actual checkbox states.
+        total_count = len(checklist)
         completed_count = 0
+
+        for index in range(total_count):
+
+            done_key = f"checklist_done_{index}"
+
+            if done_key not in st.session_state:
+                st.session_state[done_key] = False
+
+            if st.session_state.get(done_key, False):
+                completed_count += 1
 
         for index, item in enumerate(checklist):
 
@@ -271,27 +283,19 @@ if outputs:
             if edit_key not in st.session_state:
                 st.session_state[edit_key] = item["item"]
 
-            if done_key not in st.session_state:
-                st.session_state[done_key] = False
-
             col1, col2 = st.columns([1, 5])
 
             with col1:
-
                 st.checkbox(
                     "Completed",
                     key=done_key
                 )
 
             with col2:
-
                 st.text_input(
                     f"Task {index + 1}",
                     key=edit_key
                 )
-
-            if st.session_state[done_key]:
-                completed_count += 1
 
             st.caption(
                 "Status: " + item.get("status", "Confirmed")
@@ -312,20 +316,32 @@ if outputs:
 
             st.divider()
 
-        total_count = len(checklist)
+        # Recalculate after checkbox interactions.
+        completed_count = sum(
+            1
+            for index in range(total_count)
+            if st.session_state.get(
+                f"checklist_done_{index}", False
+            )
+        )
 
         st.subheader("Checklist Progress")
 
-        st.progress(
+        progress = (
             completed_count / total_count
-            if total_count else 0
+            if total_count > 0
+            else 0
         )
+
+        st.progress(progress)
 
         st.write(
             f"**{completed_count} of {total_count} tasks completed**"
         )
 
-        # Build downloadable checklist from current edits.
+        # -----------------------------------------
+        # DOWNLOAD UPDATED CHECKLIST
+        # -----------------------------------------
 
         checklist_lines = [
             "BRIEFREADY - DELIVERABLES CHECKLIST",
@@ -334,13 +350,14 @@ if outputs:
 
         for index, item in enumerate(checklist):
 
-            done = st.session_state[
-                f"checklist_done_{index}"
-            ]
+            done = st.session_state.get(
+                f"checklist_done_{index}", False
+            )
 
-            edited_task = st.session_state[
-                f"checklist_edit_{index}"
-            ]
+            edited_task = st.session_state.get(
+                f"checklist_edit_{index}",
+                item["item"]
+            )
 
             checkbox_symbol = "[x]" if done else "[ ]"
 
@@ -349,7 +366,7 @@ if outputs:
             )
 
             checklist_lines.append(
-                f"Status: {item.get('status', 'Confirmed')}"
+                "Status: " + item.get("status", "Confirmed")
             )
 
             checklist_lines.append(
@@ -377,17 +394,16 @@ if outputs:
         )
 
     else:
-
         st.info(
             "No confirmed checklist tasks are available yet."
         )
 
+
     # -----------------------------------------
-    # 9. PRIORITISED CLIENT QUESTIONS
+    # 10. PRIORITISED CLIENT QUESTIONS
     # -----------------------------------------
 
     st.divider()
-
     st.header("💬 Prioritised Client Questions")
 
     questions = outputs.get("questions", [])
@@ -404,7 +420,6 @@ if outputs:
             st.caption(item.get("reason", ""))
 
     else:
-
         st.info("No clarification questions were generated.")
 
     # Download questions.
@@ -435,7 +450,7 @@ if outputs:
 
 
 # -----------------------------------------
-# 10. FOOTER
+# 11. FOOTER
 # -----------------------------------------
 
 st.divider()
